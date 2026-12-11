@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.x models for API incident investigations, steps, evidence, reports, and approvals."""
+"""SQLAlchemy 2.x models: investigations, steps, evidence, reports, approvals, dispatches."""
 
 from __future__ import annotations
 

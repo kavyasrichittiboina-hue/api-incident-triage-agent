@@ -27,7 +27,13 @@ def test_redact_headers_scrubs_sensitive_values() -> None:
     sanitized = redact_headers(headers)
     serialized = str(sanitized)
 
-    for secret in ("super-secret-jwt-12345", "abc123secret", "xyz987secret", "my-secret-api-key", "cap-token-secret"):
+    for secret in (
+        "super-secret-jwt-12345",
+        "abc123secret",
+        "xyz987secret",
+        "my-secret-api-key",
+        "cap-token-secret",
+    ):
         assert secret not in serialized
 
     assert sanitized["Authorization"] == REDACTED
@@ -96,3 +102,31 @@ def test_logging_filter_redacts_secrets_before_emission() -> None:
     formatted = record.getMessage()
     assert secret_val not in formatted
     assert REDACTED in formatted
+
+
+def test_redact_text_is_idempotent() -> None:
+    from app.security.redaction import redact_text
+
+    once = redact_text("api_key=abc123 https://api.example.com?token=def456")
+    assert "abc123" not in once
+    assert "def456" not in once
+    assert "]]" not in once
+    assert redact_text(once) == once
+
+
+def test_logging_filter_formats_before_redacting_and_clears_args() -> None:
+    record = logging.LogRecord(
+        name="test.logger",
+        level=logging.ERROR,
+        pathname=__file__,
+        lineno=1,
+        msg="Probe %s failed with %d%% loss, api_key=%s",
+        args=("orders", 5, "TopSecretValue999"),
+        exc_info=None,
+    )
+    assert SecretRedactionFilter().filter(record) is True
+    assert record.args is None
+    message = record.getMessage()
+    assert "TopSecretValue999" not in message
+    assert "orders" in message
+    assert "5% loss" in message

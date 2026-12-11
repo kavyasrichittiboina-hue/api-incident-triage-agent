@@ -38,7 +38,7 @@ addopts = "-q --strict-markers"
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-src = ["app", "tests"]
+src = ["."]
 
 [tool.ruff.lint]
 select = [
@@ -58,8 +58,11 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["S101", "S105", "S106"]
+"tests/**/*.py" = ["S101", "S104", "S105", "S106"]
 "alembic/versions/**/*.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
 
 [tool.mypy]
 python_version = "3.11"

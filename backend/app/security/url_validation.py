@@ -18,7 +18,7 @@ _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 _METADATA_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
     ipaddress.ip_network("169.254.169.254/32"),
     ipaddress.ip_network("100.100.100.200/32"),  # Alibaba Cloud metadata
-    ipaddress.ip_network("fd00:ec2::254/128"),   # AWS IPv6 IMDS
+    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 IMDS
 )
 
 PROHIBITED_HOSTNAMES: frozenset[str] = frozenset(
@@ -110,44 +110,28 @@ def validate_ip_address(ip_str: str, *, allow_private_networks: bool = False) ->
     # Always block cloud metadata endpoints regardless of allow_private_networks.
     for meta_net in _METADATA_NETWORKS:
         if ip_obj in meta_net:
-            raise DestinationValidationError(
-                f"Cloud metadata IP address is prohibited: {ip_obj}"
-            )
+            raise DestinationValidationError(f"Cloud metadata IP address is prohibited: {ip_obj}")
 
     if ip_obj.is_link_local:
-        raise DestinationValidationError(
-            f"Link-local IP address is prohibited: {ip_obj}"
-        )
+        raise DestinationValidationError(f"Link-local IP address is prohibited: {ip_obj}")
     if ip_obj.is_multicast:
-        raise DestinationValidationError(
-            f"Multicast IP address is prohibited: {ip_obj}"
-        )
+        raise DestinationValidationError(f"Multicast IP address is prohibited: {ip_obj}")
     if ip_obj.is_unspecified:
-        raise DestinationValidationError(
-            f"Unspecified IP address is prohibited: {ip_obj}"
-        )
+        raise DestinationValidationError(f"Unspecified IP address is prohibited: {ip_obj}")
 
     if not allow_private_networks:
         if ip_obj.is_loopback:
-            raise DestinationValidationError(
-                f"Loopback IP address is prohibited: {ip_obj}"
-            )
+            raise DestinationValidationError(f"Loopback IP address is prohibited: {ip_obj}")
         if ip_obj.is_private:
-            raise DestinationValidationError(
-                f"Private IP address is prohibited: {ip_obj}"
-            )
+            raise DestinationValidationError(f"Private IP address is prohibited: {ip_obj}")
         if ip_obj.is_reserved:
-            raise DestinationValidationError(
-                f"Reserved IP address is prohibited: {ip_obj}"
-            )
+            raise DestinationValidationError(f"Reserved IP address is prohibited: {ip_obj}")
         if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
             raise DestinationValidationError(
                 f"Carrier-grade NAT (CGNAT) IP address is prohibited: {ip_obj}"
             )
         if not ip_obj.is_global:
-            raise DestinationValidationError(
-                f"Non-global IP address is prohibited: {ip_obj}"
-            )
+            raise DestinationValidationError(f"Non-global IP address is prohibited: {ip_obj}")
 
     return ip_obj
 
@@ -165,9 +149,7 @@ class DestinationValidator:
         resolver: ResolverFunc | None = None,
     ) -> None:
         self.allowed_domains = tuple(
-            domain.strip().lower().lstrip(".")
-            for domain in allowed_domains
-            if domain.strip()
+            domain.strip().lower().lstrip(".") for domain in allowed_domains if domain.strip()
         )
         self.allow_private_networks = allow_private_networks
         self.allow_http = allow_http
@@ -177,7 +159,9 @@ class DestinationValidator:
     def validate_url(self, raw_url: str) -> ValidatedDestination:
         """Validate a target URL, normalize it, and validate all resolved IP addresses."""
         if not raw_url or any(ch.isspace() or ord(ch) < 32 for ch in raw_url):
-            raise DestinationValidationError("URL must be non-empty and free of control/whitespace characters.")
+            raise DestinationValidationError(
+                "URL must be non-empty and free of control/whitespace characters."
+            )
 
         try:
             parsed = urlsplit(raw_url)
@@ -218,9 +202,7 @@ class DestinationValidator:
         resolved_ips = self._resolve_and_validate_ips(ascii_hostname, resolved_port)
 
         # Strip fragments when normalizing target URLs.
-        normalized_url = urlunsplit(
-            (scheme, parsed.netloc, parsed.path or "/", parsed.query, "")
-        )
+        normalized_url = urlunsplit((scheme, parsed.netloc, parsed.path or "/", parsed.query, ""))
         return ValidatedDestination(
             normalized_url=normalized_url,
             scheme=scheme,
@@ -268,16 +250,13 @@ class DestinationValidator:
             if hostname == "localhost" and self.allow_private_networks:
                 # Even in local-dev opt-in mode, never allow cloud metadata hostnames.
                 return
-            raise DestinationValidationError(
-                f"Prohibited destination hostname: {hostname!r}"
-            )
+            raise DestinationValidationError(f"Prohibited destination hostname: {hostname!r}")
 
     def _check_domain_allowlist(self, hostname: str) -> None:
         if not self.allowed_domains:
             return
         if any(
-            hostname == domain or hostname.endswith(f".{domain}")
-            for domain in self.allowed_domains
+            hostname == domain or hostname.endswith(f".{domain}") for domain in self.allowed_domains
         ):
             return
         raise DestinationValidationError(

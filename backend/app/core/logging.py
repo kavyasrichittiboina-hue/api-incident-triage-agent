@@ -11,21 +11,19 @@ from app.security.redaction import redact_text
 
 
 class SecretRedactionFilter(logging.Filter):
-    """Logging filter that scrubs credentials, tokens, and DB passwords before output."""
+    """Logging filter that scrubs credentials, tokens, and DB passwords before output.
+
+    The message is formatted first and the final string is redacted, so secrets passed
+    as %-style arguments are caught and placeholders are never corrupted.
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str):
-            record.msg = redact_text(record.msg)
-        if record.args:
-            if isinstance(record.args, tuple):
-                record.args = tuple(
-                    redact_text(arg) if isinstance(arg, str) else arg for arg in record.args
-                )
-            elif isinstance(record.args, dict):
-                record.args = {
-                    k: redact_text(v) if isinstance(v, str) else v
-                    for k, v in record.args.items()
-                }
+        try:
+            message = record.getMessage()
+        except (TypeError, ValueError, KeyError):
+            message = f"{record.msg} [log arguments could not be formatted]"
+        record.msg = redact_text(message)
+        record.args = None
         if record.exc_info and record.exc_info[1] is not None:
             record.exc_text = redact_text(str(record.exc_info[1]))
         return True

@@ -104,7 +104,8 @@ class InvestigationRepository:
         )
         result = self.session.execute(stmt)
         self.session.expire_all()
-        return int(result.rowcount or 0) == 1
+        rowcount = getattr(result, "rowcount", 0)
+        return int(rowcount or 0) == 1
 
     def add_step(
         self,
@@ -182,7 +183,7 @@ class InvestigationRepository:
         approver_identifier: str,
         comment: str | None = None,
     ) -> ApprovalRecord:
-        """Atomically verify report binding and transition AWAITING_APPROVAL -> APPROVED/REJECTED."""
+        """Verify report binding; atomically move AWAITING_APPROVAL to APPROVED or REJECTED."""
         report = self.session.scalar(
             select(BugReport).where(
                 BugReport.id == bug_report_id,

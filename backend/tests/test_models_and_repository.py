@@ -5,11 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from alembic import command
 from alembic.config import Config
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from alembic import command
 from app.models.enums import (
     ApprovalDecision,
     EvidenceType,
@@ -155,17 +155,16 @@ def test_unique_constraints_prevent_duplicate_report_versions(db_session: Sessio
     )
     db_session.commit()
 
-    repo.create_bug_report(
-        investigation_id=inv.id,
-        version=1,
-        title="Duplicate v1",
-        body="Body",
-        verified_findings=[],
-        ai_hypotheses=[],
-        report_hash="d" * 64,
-    )
     with pytest.raises(IntegrityError):
-        db_session.commit()
+        repo.create_bug_report(
+            investigation_id=inv.id,
+            version=1,
+            title="Duplicate v1",
+            body="Body",
+            verified_findings=[],
+            ai_hypotheses=[],
+            report_hash="d" * 64,
+        )
     db_session.rollback()
 
 

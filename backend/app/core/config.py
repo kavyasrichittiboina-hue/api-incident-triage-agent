@@ -64,9 +64,7 @@ class Settings(BaseSettings):
     ALLOW_PRIVATE_NETWORK_TARGETS: bool = False
     ALLOW_HTTP_TARGETS: bool = True
     ALLOW_MUTATING_HTTP_METHODS: bool = False
-    CONTROLLED_MUTATION_TARGET_DOMAINS: Annotated[list[str], NoDecode] = Field(
-        default_factory=list
-    )
+    CONTROLLED_MUTATION_TARGET_DOMAINS: Annotated[list[str], NoDecode] = Field(default_factory=list)
     INVESTIGATION_TOKEN_BYTES: int = Field(default=32, ge=16, le=64)
 
     # --- HTTP Probe & Specification Guardrails ---
@@ -125,9 +123,7 @@ class Settings(BaseSettings):
             if self.APP_DEBUG:
                 raise ValueError("APP_DEBUG must be False in production.")
             if self.ALLOW_PRIVATE_NETWORK_TARGETS:
-                raise ValueError(
-                    "ALLOW_PRIVATE_NETWORK_TARGETS must be False in production."
-                )
+                raise ValueError("ALLOW_PRIVATE_NETWORK_TARGETS must be False in production.")
             if self.ALLOW_MUTATING_HTTP_METHODS and not self.CONTROLLED_MUTATION_TARGET_DOMAINS:
                 raise ValueError(
                     "CONTROLLED_MUTATION_TARGET_DOMAINS must be set when mutating methods "

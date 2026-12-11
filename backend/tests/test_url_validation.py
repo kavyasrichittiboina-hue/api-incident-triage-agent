@@ -55,16 +55,16 @@ def test_validator_rejects_prohibited_urls_and_schemes(bad_url: str) -> None:
         "192.168.1.50",
         "169.254.169.254",
         "169.254.1.1",
-        "100.64.0.1",      # CGNAT start
-        "100.127.255.254", # CGNAT end
-        "224.0.0.1",       # Multicast
-        "0.0.0.0",         # Unspecified
-        "::1",             # IPv6 loopback
-        "fc00::1",         # IPv6 ULA
-        "fd12:3456::1",    # IPv6 ULA
-        "fe80::1",         # IPv6 link-local
-        "ff02::1",         # IPv6 multicast
-        "::",              # IPv6 unspecified
+        "100.64.0.1",  # CGNAT start
+        "100.127.255.254",  # CGNAT end
+        "224.0.0.1",  # Multicast
+        "0.0.0.0",  # Unspecified
+        "::1",  # IPv6 loopback
+        "fc00::1",  # IPv6 ULA
+        "fd12:3456::1",  # IPv6 ULA
+        "fe80::1",  # IPv6 link-local
+        "ff02::1",  # IPv6 multicast
+        "::",  # IPv6 unspecified
         "::ffff:127.0.0.1",
         "::ffff:10.0.0.1",
         "::ffff:169.254.169.254",

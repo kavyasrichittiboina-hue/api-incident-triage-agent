@@ -48,7 +48,9 @@ def db_engine() -> Generator[Engine, None, None]:
 @pytest.fixture()
 def db_session(db_engine: Engine) -> Generator[Session, None, None]:
     """Provide a clean SQLAlchemy Session per test."""
-    factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    factory = sessionmaker(
+        bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False
+    )
     session = factory()
     try:
         yield session

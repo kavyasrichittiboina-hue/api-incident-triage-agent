@@ -69,12 +69,8 @@ SENSITIVE_QUERY_PARAMS: frozenset[str] = frozenset(
 )
 
 # Patterns for redacting secrets inside free-form error messages and log lines.
-_AUTH_SCHEME_PATTERN = re.compile(
-    r"(?i)\b(Bearer|Basic|Token)\s+[A-Za-z0-9\-._~+/]+=*"
-)
-_DB_URL_CREDS_PATTERN = re.compile(
-    r"([a-zA-Z][a-zA-Z0-9+.-]*://[^:\s/@]+:)([^@\s/]+)(@)"
-)
+_AUTH_SCHEME_PATTERN = re.compile(r"(?i)\b(Bearer|Basic|Token)\s+[A-Za-z0-9\-._~+/]+=*")
+_DB_URL_CREDS_PATTERN = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://[^:\s/@]+:)([^@\s/]+)(@)")
 _PROVIDER_TOKEN_PATTERN = re.compile(
     r"\b(?:AIza[0-9A-Za-z\-_]{20,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|"
     r"gho_[0-9A-Za-z]{20,}|ghs_[0-9A-Za-z]{20,}|sk-[0-9A-Za-z]{20,})\b"
@@ -82,7 +78,7 @@ _PROVIDER_TOKEN_PATTERN = re.compile(
 _KEY_VALUE_SECRET_PATTERN = re.compile(
     r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|"
     r"auth[_-]?token|token|client[_-]?secret|x-investigation-token)"
-    r"(\s*[=:]\s*)([^\s,;\"'&\]]+)"
+    r"(\s*[=:]\s*)(?!\[REDACTED\])([^\s,;\"'&\]]+)"
 )
 _QUERY_SECRET_PATTERN = re.compile(
     r"(?i)([?&](?:token|access_token|refresh_token|id_token|api_key|apikey|key|secret|"
@@ -141,8 +137,7 @@ def redact_url(url: str) -> str:
     if parsed.query:
         pairs = parse_qsl(parsed.query, keep_blank_values=True)
         redacted_pairs = [
-            (k, REDACTED if is_sensitive_query_param(k) else redact_text(v))
-            for k, v in pairs
+            (k, REDACTED if is_sensitive_query_param(k) else redact_text(v)) for k, v in pairs
         ]
         query = urlencode(redacted_pairs, doseq=True)
     else:
