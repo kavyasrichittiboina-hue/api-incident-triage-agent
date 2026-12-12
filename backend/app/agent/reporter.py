@@ -97,7 +97,16 @@ def derive_verified_findings(items: list[EvidenceItem]) -> list[VerifiedFinding]
                 if isinstance(finding, dict):
                     text = f"{label}: {finding.get('detail', 'contract mismatch')}"
                     out.append(VerifiedFinding(statement=text[:300], evidence_ids=[item.id]))
-    return out
+    return sorted(out, key=_finding_rank)
+
+
+def _finding_rank(finding: VerifiedFinding) -> int:
+    text = finding.statement
+    if "HTTP 5" in text:
+        return 0
+    if "not documented" in text or "required" in text.lower() or "Expected" in text:
+        return 1
+    return 2
 
 
 def compute_severity(items: list[EvidenceItem]) -> Literal["LOW", "MEDIUM", "HIGH"]:

@@ -7,6 +7,7 @@ Anything invalid is dropped; if nothing valid remains, a deterministic fallback 
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -82,7 +83,7 @@ def _validated_steps(
     return steps
 
 
-async def plan_investigation(
+async def _plan_with_model(
     client: GeminiClient,
     *,
     user_prompt: str,
@@ -106,3 +107,77 @@ async def plan_investigation(
     if not steps:
         return fallback_plan(has_spec)
     return InvestigationPlan(steps=steps)
+
+
+_REQUESTED = re.compile(r"\b(GET|HEAD|POST|PUT|PATCH|DELETE)\s+(/[A-Za-z0-9._~/-]*)")
+
+
+def _ensure_requested_step(
+    plan: InvestigationPlan,
+    *,
+    user_prompt: str,
+    allowed_methods: frozenset[str],
+    has_spec: bool,
+    max_steps: int,
+) -> InvestigationPlan:
+    """Guarantee the endpoint named in the request is probed, whatever the model planned."""
+    match = _REQUESTED.search(user_prompt)
+    if match is None:
+        return plan
+    method = match.group(1)
+    path = match.group(2).rstrip(".")
+    if method not in allowed_methods:
+        return plan
+    try:
+        wanted = [
+            PlanStep(
+                tool="probe",
+                method=method,
+                path=path,
+                purpose="Probe the endpoint named in the request",
+            )
+        ]
+        if has_spec:
+            wanted.append(
+                PlanStep(
+                    tool="inspect_spec",
+                    method=method,
+                    path=path,
+                    purpose="Compare the endpoint with its documented contract",
+                )
+            )
+    except ValidationError:
+        return plan
+    existing = {(step.tool, step.method, step.path) for step in plan.steps}
+    extras = [step for step in wanted if (step.tool, step.method, step.path) not in existing]
+    if not extras:
+        return plan
+    return InvestigationPlan(
+        steps=(extras + plan.steps)[:max_steps], used_fallback=plan.used_fallback
+    )
+
+
+async def plan_investigation(
+    client: GeminiClient,
+    *,
+    user_prompt: str,
+    target_base_url: str,
+    has_spec: bool,
+    allowed_methods: frozenset[str] = frozenset({"GET", "HEAD"}),
+    max_steps: int = 6,
+) -> InvestigationPlan:
+    plan = await _plan_with_model(
+        client,
+        user_prompt=user_prompt,
+        target_base_url=target_base_url,
+        has_spec=has_spec,
+        allowed_methods=allowed_methods,
+        max_steps=max_steps,
+    )
+    return _ensure_requested_step(
+        plan,
+        user_prompt=user_prompt,
+        allowed_methods=allowed_methods,
+        has_spec=has_spec,
+        max_steps=max_steps,
+    )
