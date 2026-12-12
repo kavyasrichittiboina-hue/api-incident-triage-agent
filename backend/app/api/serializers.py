@@ -15,6 +15,17 @@ def _iso(value: datetime) -> str:
     return value.isoformat()
 
 
+def evidence_view(evidence_type: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Add the field names the UI reads, without changing stored evidence."""
+    if evidence_type != "HTTP_PROBE":
+        return data
+    view = dict(data)
+    view.setdefault("url", data.get("final_url") or data.get("requested_url"))
+    view.setdefault("duration_ms", data.get("elapsed_ms"))
+    view.setdefault("headers", data.get("response_headers"))
+    return view
+
+
 def _value(obj: Any, name: str) -> Any:
     raw = getattr(obj, name, None)
     return getattr(raw, "value", raw)
@@ -89,7 +100,7 @@ def investigation_detail(inv: Investigation) -> dict[str, Any]:
                 "evidence_type": e.evidence_type.value,
                 "source_tool": e.source_tool,
                 "created_at": _iso(e.created_at),
-                "evidence_data": e.evidence_data,
+                "evidence_data": evidence_view(e.evidence_type.value, e.evidence_data),
             }
             for e in sorted(inv.evidence_items, key=lambda e: e.created_at)
         ],
