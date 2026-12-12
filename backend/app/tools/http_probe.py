@@ -62,6 +62,7 @@ class ProbeRequest:
     json_body: Any = None
     user_authorized_mutation: bool = False
     requested_by_llm: bool = True
+    redact_body: bool = True
 
 
 @dataclass(slots=True)
@@ -88,8 +89,10 @@ class ProbeResult:
         return asdict(self)
 
 
-def _render_body(raw: bytes, truncated: bool, content_type: str) -> str:
+def _render_body(raw: bytes, truncated: bool, content_type: str, *, redact: bool = True) -> str:
     text = raw.decode("utf-8", errors="replace")
+    if not redact:
+        return text
     if "json" in content_type.lower() and not truncated:
         try:
             parsed = json.loads(text)
@@ -177,7 +180,7 @@ class HttpProbeTool:
                 result.response_headers = redact_headers(dict(resp_headers.items()))
                 result.body_truncated = truncated
                 result.body_text = _render_body(
-                    raw, truncated, resp_headers.get("content-type", "")
+                    raw, truncated, resp_headers.get("content-type", ""), redact=request.redact_body
                 )
 
                 location = resp_headers.get("location")
