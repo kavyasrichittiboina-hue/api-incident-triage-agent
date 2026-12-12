@@ -15,6 +15,7 @@ from app.agent.reporter import (
     render_issue_markdown,
 )
 from app.models.enums import InvestigationStatus
+from app.models.investigation import Investigation
 from app.repositories.investigation_repository import (
     InvestigationRepository,
     StateTransitionError,
@@ -31,6 +32,13 @@ _TERMINAL = frozenset(
         InvestigationStatus.ISSUE_CREATED,
     }
 )
+
+
+def _load(repo: InvestigationRepository, investigation_id: uuid.UUID) -> Investigation:
+    investigation = repo.get_by_id(investigation_id)
+    if investigation is None:
+        raise LookupError("Investigation not found.")
+    return investigation
 
 
 async def run_investigation(
@@ -68,8 +76,7 @@ async def run_investigation(
             target_base_url=target_url,
             has_spec=has_spec,
         )
-        investigation = repo.get_by_id(investigation_id)
-        assert investigation is not None
+        investigation = _load(repo, investigation_id)
         meta = dict(investigation.lifecycle_metadata or {})
         meta["plan"] = plan.model_dump(mode="json")
         investigation.lifecycle_metadata = meta
@@ -89,8 +96,7 @@ async def run_investigation(
             return current
 
         move(InvestigationStatus.VERIFYING)
-        investigation = repo.get_by_id(investigation_id)
-        assert investigation is not None
+        investigation = _load(repo, investigation_id)
         items = [
             EvidenceItem(
                 id=str(e.id),
@@ -113,8 +119,7 @@ async def run_investigation(
             ai_hypotheses=[h.model_dump() for h in draft.hypotheses],
             report_hash=report_hash,
         )
-        investigation = repo.get_by_id(investigation_id)
-        assert investigation is not None
+        investigation = _load(repo, investigation_id)
         meta = dict(investigation.lifecycle_metadata or {})
         meta["report"] = draft.model_dump(mode="json")
         investigation.lifecycle_metadata = meta
