@@ -72,6 +72,17 @@ def bound_evidence(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def default_evidence_types() -> EvidenceTypes:
+    """Map each observation kind to the project's EvidenceType enum."""
+    from app.models.enums import EvidenceType
+
+    return EvidenceTypes(
+        probe=EvidenceType.HTTP_PROBE,
+        inspection=EvidenceType.OPENAPI_CONTRACT,
+        comparison=EvidenceType.SCHEMA_DIFF,
+    )
+
+
 class EvidenceRecorder:
     """Stores tool results for one investigation."""
 
