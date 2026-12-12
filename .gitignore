@@ -57,3 +57,7 @@ Thumbs.db
 *.swo
 
 audit_*.txt
+
+backend/live_demo.db
+*.db
+audit_*.txt

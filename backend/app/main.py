@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.investigations import router as investigations_router
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 
@@ -38,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(health_router)
+    app.include_router(investigations_router)
     logger.info(
         "Initialized %s in %s mode",
         resolved_settings.APP_NAME,

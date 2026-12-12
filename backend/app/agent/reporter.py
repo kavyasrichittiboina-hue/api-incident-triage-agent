@@ -81,7 +81,8 @@ def derive_verified_findings(items: list[EvidenceItem]) -> list[VerifiedFinding]
     for item in items:
         data = item.data
         if item.evidence_type == "HTTP_PROBE":
-            label = f"{data.get('method', '?')} {data.get('url', '?')}"
+            shown_url = data.get("final_url") or data.get("requested_url") or data.get("url")
+            label = f"{data.get('method', '?')} {shown_url or '?'}"
             outcome = data.get("outcome")
             status = data.get("status_code")
             if outcome == "response" and isinstance(status, int) and status >= 400:

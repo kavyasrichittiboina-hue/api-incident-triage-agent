@@ -57,6 +57,11 @@ async def run_investigation(
     user_prompt = investigation.user_prompt
     target_url = investigation.target_url
     has_spec = bool(investigation.openapi_spec_url)
+    lifecycle = dict(investigation.lifecycle_metadata or {})
+    post_allowed = bool(lifecycle.get("allow_post_probes")) and (
+        lifecycle.get("sample_request_body") is not None
+    )
+    allowed_methods = frozenset({"GET", "HEAD", "POST"} if post_allowed else {"GET", "HEAD"})
     current = investigation.status
 
     def move(new_status: InvestigationStatus) -> None:
@@ -75,6 +80,7 @@ async def run_investigation(
             user_prompt=user_prompt,
             target_base_url=target_url,
             has_spec=has_spec,
+            allowed_methods=allowed_methods,
         )
         investigation = _load(repo, investigation_id)
         meta = dict(investigation.lifecycle_metadata or {})

@@ -84,6 +84,8 @@ class InvestigationExecutor:
         self._summary = ExecutionSummary()
         self._order = 0
         self._current = InvestigationStatus.CREATED
+        self._allow_mutation = False
+        self._sample_body: Any = None
 
     def _checkpoint(self) -> None:
         if self._commit:
@@ -150,6 +152,12 @@ class InvestigationExecutor:
         async def action() -> tuple[StepStatus, str]:
             if self._summary.probes_run >= self._max_probes:
                 return StepStatus.SKIPPED, "Probe limit reached."
+            is_write = step.method in {"POST", "PUT", "PATCH"}
+            if is_write and self._sample_body is None:
+                return (
+                    StepStatus.SKIPPED,
+                    f"{step.method} {step.path} skipped: no sample request body was provided.",
+                )
             url = build_url(target, step.path)
             self._summary.probes_run += 1
             result = await self._probe.run(
@@ -157,6 +165,8 @@ class InvestigationExecutor:
                     method=step.method,
                     url=url,
                     headers={"Accept": "application/json"},
+                    json_body=self._sample_body if is_write else None,
+                    user_authorized_mutation=self._allow_mutation,
                     requested_by_llm=True,
                 )
             )
@@ -203,6 +213,9 @@ class InvestigationExecutor:
             raise LookupError("Investigation not found.")
         target = investigation.target_url
         spec_url = investigation.openapi_spec_url
+        meta = dict(investigation.lifecycle_metadata or {})
+        self._allow_mutation = bool(meta.get("allow_post_probes"))
+        self._sample_body = meta.get("sample_request_body")
         self._current = investigation.status
         try:
             if self._current == InvestigationStatus.CREATED:
