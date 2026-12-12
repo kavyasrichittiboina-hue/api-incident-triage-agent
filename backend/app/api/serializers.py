@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from app.models.investigation import Investigation
+
+
+def _iso(value: datetime) -> str:
+    """ISO string that always carries a timezone (SQLite returns naive UTC)."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.isoformat()
 
 
 def _value(obj: Any, name: str) -> Any:
@@ -60,8 +68,8 @@ def investigation_detail(inv: Investigation) -> dict[str, Any]:
         "status": inv.status.value,
         "failure_reason": inv.failure_reason,
         "severity": report["severity"] if report else None,
-        "created_at": inv.created_at.isoformat(),
-        "updated_at": inv.updated_at.isoformat(),
+        "created_at": _iso(inv.created_at),
+        "updated_at": _iso(inv.updated_at),
         "plan": meta.get("plan"),
         "steps": [
             {
@@ -70,8 +78,8 @@ def investigation_detail(inv: Investigation) -> dict[str, Any]:
                 "step_name": s.step_name,
                 "status": s.status.value,
                 "progress_message": s.progress_message,
-                "started_at": s.started_at.isoformat() if s.started_at else None,
-                "completed_at": s.completed_at.isoformat() if s.completed_at else None,
+                "started_at": _iso(s.started_at) if s.started_at else None,
+                "completed_at": _iso(s.completed_at) if s.completed_at else None,
             }
             for s in sorted(inv.steps, key=lambda s: s.step_order)
         ],
@@ -80,7 +88,7 @@ def investigation_detail(inv: Investigation) -> dict[str, Any]:
                 "id": str(e.id),
                 "evidence_type": e.evidence_type.value,
                 "source_tool": e.source_tool,
-                "created_at": e.created_at.isoformat(),
+                "created_at": _iso(e.created_at),
                 "evidence_data": e.evidence_data,
             }
             for e in sorted(inv.evidence_items, key=lambda e: e.created_at)
