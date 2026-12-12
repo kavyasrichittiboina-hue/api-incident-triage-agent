@@ -129,6 +129,40 @@ class InvestigationRepository:
         self.session.flush()
         return step
 
+    def complete_step(
+        self,
+        step: InvestigationStep,
+        *,
+        status: StepStatus,
+        progress_message: str,
+    ) -> InvestigationStep:
+        """Record the final status of a step."""
+        step.status = status
+        step.progress_message = progress_message
+        step.completed_at = utc_now()
+        if step.started_at is None:
+            step.started_at = step.completed_at
+        self.session.flush()
+        return step
+
+    def list_steps(self, investigation_id: uuid.UUID) -> list[InvestigationStep]:
+        """Return the steps of an investigation in execution order."""
+        stmt = (
+            select(InvestigationStep)
+            .where(InvestigationStep.investigation_id == investigation_id)
+            .order_by(InvestigationStep.step_order)
+        )
+        return list(self.session.scalars(stmt))
+
+    def list_investigations(
+        self, *, access_token_hash: str | None = None, limit: int = 50
+    ) -> list[Investigation]:
+        """Return recent investigations, newest first, optionally scoped to one owner token."""
+        stmt = select(Investigation).order_by(Investigation.created_at.desc()).limit(limit)
+        if access_token_hash is not None:
+            stmt = stmt.where(Investigation.access_token_hash == access_token_hash)
+        return list(self.session.scalars(stmt))
+
     def add_evidence(
         self,
         *,
