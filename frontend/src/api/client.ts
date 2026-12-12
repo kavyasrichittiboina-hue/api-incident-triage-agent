@@ -24,11 +24,11 @@ async function request<T>(path: string, init: RequestInit & { token?: string } =
     response = await fetch(`${API_ROOT}${path}`, {
       ...rest,
       headers: {
-        Accept: 'application/json',
-        ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
+  Accept: 'application/json',
+  ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
+  ...(token ? { 'X-Investigation-Token': token } : {}),
+  ...headers,
+},
     })
   } catch {
     throw new ApiError(0, null)
