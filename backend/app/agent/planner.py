@@ -50,6 +50,10 @@ class PlanStep(BaseModel):
 class InvestigationPlan(BaseModel):
     steps: list[PlanStep]
     used_fallback: bool = False
+    requested_method: str | None = None
+    requested_path: str | None = None
+    blocked_reason: str | None = None
+    notes: list[str] = Field(default_factory=list)
 
 
 def fallback_plan(has_spec: bool) -> InvestigationPlan:
@@ -157,6 +161,81 @@ def _ensure_requested_step(
     )
 
 
+_MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_METHODS = "GET|HEAD|POST|PUT|PATCH|DELETE"
+_EXPLICIT = re.compile(
+    rf"\b({_METHODS})\b\s+(?:(?:to|on|at|against)\s+)?(/[A-Za-z0-9._~/-]*)", re.IGNORECASE
+)
+_NEGATION = re.compile(
+    r"\b(?:not|never|avoid|avoiding|without|instead of|except)\b|n't\b", re.IGNORECASE
+)
+_EXCLUDE = re.compile(
+    rf"\b(?:avoid|avoiding|never use|don't use|do not use|dont use|without using|not using)\s+"
+    rf"(?:the\s+)?((?:{_METHODS})(?:\s*(?:,\s*and|,|/|and|or)\s*(?:{_METHODS}))*)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_requested_step(user_prompt: str) -> tuple[str, str] | None:
+    """Return the first non-negated 'METHOD /path' the user wrote, or None."""
+    for match in _EXPLICIT.finditer(user_prompt):
+        before = user_prompt[max(0, match.start() - 24) : match.start()]
+        if _NEGATION.search(before):
+            continue
+        path = match.group(2).rstrip(".,;:")
+        if path.startswith("/") and len(path) <= 300:
+            return match.group(1).upper(), path
+    return None
+
+
+def excluded_methods(user_prompt: str) -> frozenset[str]:
+    """Methods the user told the agent to avoid, e.g. 'avoid GET and HEAD'."""
+    found: set[str] = set()
+    for match in _EXCLUDE.finditer(user_prompt):
+        found.update(m.upper() for m in re.findall(_METHODS, match.group(1), re.IGNORECASE))
+    return frozenset(found)
+
+
+def _blocked_message(method: str, path: str) -> str:
+    if method == "POST":
+        hint = (
+            "Enable the POST authorization option and provide a sample JSON request body, "
+            "then run the investigation again."
+        )
+    else:
+        hint = "Only GET, HEAD and authorized POST probes are supported."
+    return (
+        f"{method} {path} was requested, but {method} probes are not authorized for this "
+        f"investigation. {hint} No request was sent."
+    )
+
+
+def _request_plan(method: str, path: str, has_spec: bool) -> InvestigationPlan:
+    """Deterministic plan built from the user's own request (used when the model fails)."""
+    steps = [
+        PlanStep(
+            tool="probe",
+            method=method,
+            path=path,
+            purpose="Probe the endpoint named in the request",
+        )
+    ]
+    if has_spec:
+        steps.append(
+            PlanStep(
+                tool="inspect_spec",
+                method=method,
+                path=path,
+                purpose="Compare the endpoint with its documented contract",
+            )
+        )
+    return InvestigationPlan(
+        steps=steps,
+        used_fallback=True,
+        notes=["AI planning was unavailable; the plan was built directly from your request."],
+    )
+
+
 async def plan_investigation(
     client: GeminiClient,
     *,
@@ -166,18 +245,75 @@ async def plan_investigation(
     allowed_methods: frozenset[str] = frozenset({"GET", "HEAD"}),
     max_steps: int = 6,
 ) -> InvestigationPlan:
+    requested = parse_requested_step(user_prompt)
+    req_method = requested[0] if requested else None
+    req_path = requested[1] if requested else None
+
+    if requested is not None and requested[0] not in allowed_methods:
+        return InvestigationPlan(
+            steps=[],
+            requested_method=req_method,
+            requested_path=req_path,
+            blocked_reason=_blocked_message(*requested),
+        )
+
+    usable = (set(allowed_methods) - excluded_methods(user_prompt)) | (
+        {requested[0]} if requested else set()
+    )
+    if not usable:
+        return InvestigationPlan(
+            steps=[],
+            blocked_reason="No HTTP method is available for probing. No request was sent.",
+        )
+    usable_methods = frozenset(usable)
+
     plan = await _plan_with_model(
         client,
         user_prompt=user_prompt,
         target_base_url=target_base_url,
         has_spec=has_spec,
-        allowed_methods=allowed_methods,
+        allowed_methods=usable_methods,
         max_steps=max_steps,
     )
-    return _ensure_requested_step(
-        plan,
-        user_prompt=user_prompt,
-        allowed_methods=allowed_methods,
-        has_spec=has_spec,
-        max_steps=max_steps,
+    if requested is not None:
+        if plan.used_fallback:
+            plan = _request_plan(requested[0], requested[1], has_spec)
+        else:
+            plan = _ensure_requested_step(
+                plan,
+                user_prompt=f"{requested[0]} {requested[1]}",
+                allowed_methods=usable_methods,
+                has_spec=has_spec,
+                max_steps=max_steps,
+            )
+
+    notes = list(plan.notes)
+    kept: list[PlanStep] = []
+    for step in plan.steps:
+        if (
+            step.tool == "probe"
+            and step.method in _MUTATING
+            and (step.method, step.path) != requested
+        ):
+            notes.append(
+                f"Dropped {step.method} {step.path}: mutating probes are only sent to the "
+                "endpoint named in the request."
+            )
+            continue
+        kept.append(step)
+
+    if not any(step.tool == "probe" for step in kept):
+        return InvestigationPlan(
+            steps=[],
+            requested_method=req_method,
+            requested_path=req_path,
+            blocked_reason="No allowed probe could be planned. No request was sent.",
+            notes=notes,
+        )
+    return InvestigationPlan(
+        steps=kept[:max_steps],
+        used_fallback=plan.used_fallback,
+        requested_method=req_method,
+        requested_path=req_path,
+        notes=notes,
     )

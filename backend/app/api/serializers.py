@@ -51,6 +51,10 @@ def investigation_detail(inv: Investigation) -> dict[str, Any]:
             "expected_behavior": draft.get("expected_behavior", ""),
             "actual_behavior": draft.get("actual_behavior", ""),
             "verified_findings": latest.verified_findings,
+            "defect_detected": any(
+                isinstance(f, dict) and f.get("kind", "defect") == "defect"
+                for f in latest.verified_findings
+            ),
             "hypotheses": latest.ai_hypotheses,
             "next_steps": draft.get("next_steps", []),
         }

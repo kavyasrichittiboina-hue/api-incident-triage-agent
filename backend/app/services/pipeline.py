@@ -25,6 +25,11 @@ from app.tools.openapi_inspector import OpenApiInspectionTool
 
 logger = logging.getLogger(__name__)
 
+
+class PlanBlockedError(RuntimeError):
+    """The plan cannot run as requested. Nothing was sent to the target."""
+
+
 _TERMINAL = frozenset(
     {
         InvestigationStatus.FAILED,
@@ -88,6 +93,9 @@ async def run_investigation(
         investigation.lifecycle_metadata = meta
         repo.session.commit()
 
+        if plan.blocked_reason:
+            raise PlanBlockedError(plan.blocked_reason)
+
         executor = InvestigationExecutor(
             repo=repo,
             investigation_id=investigation_id,
@@ -133,6 +141,19 @@ async def run_investigation(
 
         move(InvestigationStatus.AWAITING_APPROVAL)
         return current
+    except PlanBlockedError as exc:
+        logger.warning("Investigation blocked before probing: %s", exc)
+        repo.session.rollback()
+        latest = repo.get_by_id(investigation_id)
+        if latest is not None and latest.status not in _TERMINAL:
+            repo.transition_status(
+                investigation_id,
+                expected_status=latest.status,
+                new_status=InvestigationStatus.FAILED,
+                failure_reason=str(exc)[:500],
+            )
+            repo.session.commit()
+        return InvestigationStatus.FAILED
     except Exception as exc:
         logger.error("Investigation pipeline failed: %s", type(exc).__name__)
         repo.session.rollback()

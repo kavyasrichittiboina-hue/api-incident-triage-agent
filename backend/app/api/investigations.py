@@ -171,6 +171,14 @@ def decide(
     latest = reports[-1]
     if body.report_version != latest.version or body.report_hash != latest.report_hash:
         raise HTTPException(status.HTTP_409_CONFLICT, "The report changed. Review the new version.")
+    if body.decision == ApprovalDecision.APPROVED and not any(
+        isinstance(f, dict) and f.get("kind", "defect") == "defect"
+        for f in latest.verified_findings
+    ):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "No defect was verified, so there is nothing to file. Reject this report instead.",
+        )
     repo_name = (inv.lifecycle_metadata or {}).get("github_repo")
     if body.decision == ApprovalDecision.APPROVED and not repo_name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No GitHub repository set.")

@@ -32,7 +32,7 @@ def _plan(client: GeminiClient, has_spec: bool = True) -> InvestigationPlan:
     return asyncio.run(
         plan_investigation(
             client,
-            user_prompt="Investigate why POST /api/users returns 500",
+            user_prompt="Investigate why the users endpoint returns errors",
             target_base_url="https://api.example.com",
             has_spec=has_spec,
         )
