@@ -79,7 +79,7 @@ class Settings(BaseSettings):
 
     # --- Future Milestone Placeholders (unused in Milestone 2) ---
     GEMINI_API_KEY: SecretStr | None = None
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     GITHUB_TOKEN: SecretStr | None = None
     GITHUB_DEFAULT_OWNER: str | None = None
     GITHUB_DEFAULT_REPO: str | None = None
