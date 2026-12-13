@@ -1,2 +1,353 @@
-﻿fastapi>=0.115.0,<1.0.0
-uvicorn>=0.30.0,<1.0.0
+ 1\. Project overview
+
+Project name: API Incident Triage Agent
+
+Project tagline: An Autonomous AI Developer Assistant for API Failure Investigation.
+
+Hackathon: Edvinci AI Hackathon 2026
+
+Problem statement: PS-04 – Open Innovation
+
+Track: Build an AI agent that finishes a real task for a real person.
+
+### Problem we solve
+
+Developers spend considerable time investigating API failures, collecting logs, reproducing errors, identifying root causes and writing bug reports.
+
+Our solution is an AI agent that automates this investigation process.
+
+### How our agent works
+
+A developer enters:
+
+> Investigate why my login API returns HTTP 500 when I send valid credentials.
+
+The agent:
+
+* Understands the developer's request.
+
+* Creates an investigation plan.
+
+* Tests the API using real HTTP requests.
+
+* Inspects OpenAPI documentation.
+
+* Collects API responses and evidence.
+
+* Identifies possible root causes.
+
+* Generates a structured bug report.
+
+* Requests human approval.
+
+* Creates a GitHub issue after approval.
+
+Main objective: Finish a real developer task rather than simply provide an AI-generated explanation.
+
+### 2\. Core features
+
+| Feature                   | Description                               |
+| ------------------------- | ----------------------------------------- |
+| Natural-language input    | Describe API problems in plain English    |
+| AI investigation planning | Generate investigation steps              |
+| HTTP testing              | Execute safe API requests                 |
+| OpenAPI inspection        | Inspect endpoint specifications           |
+| Evidence collection       | Save response status, headers and timings |
+| Root-cause analysis       | Identify likely causes using evidence     |
+| Bug report generation     | Create structured reports                 |
+| Human approval            | Require approval before GitHub actions    |
+| GitHub integration        | Create approved GitHub issues             |
+| Investigation history     | Store previous investigations             |
+
+### 3\. Technology stack
+
+| Component           | Technology           |
+| ------------------- | -------------------- |
+| Backend             | Python + FastAPI     |
+| AI                  | Gemini API           |
+| Agent orchestration | Custom state machine |
+| Validation          | Pydantic             |
+| Database            | PostgreSQL           |
+| ORM                 | SQLAlchemy 2.x       |
+| Migrations          | Alembic              |
+| HTTP testing        | HTTPX                |
+| API documentation   | OpenAPI              |
+| GitHub integration  | GitHub REST API      |
+| Frontend            | React + TypeScript   |
+| Styling             | Tailwind CSS         |
+| Live progress       | Server-Sent Events   |
+| Version control     | Git + GitHub         |
+
+Architecture decisions:
+
+* Modular monolith.
+
+* Human-in-the-loop approval.
+
+* No microservices.
+
+* No unnecessary infrastructure.
+
+* Backend-enforced authorization.
+
+* SSRF and DNS-pinning protection.
+
+* Sensitive-data redaction.
+
+* Bounded retries and execution limits.
+
+### 4\. Complete development milestones
+
+* M1 – Project Foundation
+
+    Completed
+
+    * Define project architecture.
+
+    * Create backend and frontend structure.
+
+    * Configure project dependencies.
+
+    * Create README and environment templates.
+
+    * Initialize Git repository.
+
+    * Establish development conventions.
+
+* M2 – Backend Core, Database & Security
+
+    In progress
+
+    * FastAPI application configuration.
+
+    * PostgreSQL connection.
+
+    * SQLAlchemy models.
+
+    * Alembic migrations.
+
+    * Database repositories.
+
+    * Authentication and ownership validation.
+
+    * SSRF protection.
+
+    * DNS resolution and pinning protection.
+
+    * Safe HTTP execution policies.
+
+    * Sensitive-data redaction.
+
+    * Backend security tests.
+
+* M3 – API Investigation Tools
+
+    Pending
+
+    * HTTP request execution tool.
+
+    * OpenAPI inspection tool.
+
+    * Endpoint validation.
+
+    * Request and response analysis.
+
+    * Status code collection.
+
+    * Response timing measurement.
+
+    * Evidence storage.
+
+    * Tool execution limits.
+
+* M4 – Gemini AI Agent
+
+    Pending
+
+    * Gemini API integration.
+
+    * Understand natural-language requests.
+
+    * Generate investigation plans.
+
+    * Tool calling.
+
+    * Interpret tool results.
+
+    * Maintain agent state.
+
+    * Handle AI failures.
+
+* M5 – Investigation Lifecycle
+
+    Pending
+
+    * Investigation creation.
+
+    * Investigation status management.
+
+    * Plan execution.
+
+    * Step tracking.
+
+    * Failure handling.
+
+    * Bounded retries.
+
+    * Investigation history.
+
+* M6 – Evidence Analysis & Bug Reports
+
+    Pending
+
+    * Analyze collected evidence.
+
+    * Identify likely root causes.
+
+    * Separate facts from hypotheses.
+
+    * Generate reproduction steps.
+
+    * Expected vs actual behavior.
+
+    * Severity classification.
+
+    * Structured bug report.
+
+* M7 – Human Approval & GitHub Integration
+
+    Pending
+
+    * Generate GitHub issue draft.
+
+    * Display issue preview.
+
+    * Request explicit approval.
+
+    * Verify approval on backend.
+
+    * Integrate GitHub REST API.
+
+    * Create approved GitHub issues.
+
+    * Store issue URL and status.
+
+* M8 – Frontend & Live Progress
+
+    Pending
+
+    * React dashboard.
+
+    * Investigation creation form.
+
+    * Agent plan display.
+
+    * Live progress timeline.
+
+    * Evidence viewer.
+
+    * API testing results.
+
+    * Bug report preview.
+
+    * GitHub approval interface.
+
+    * Investigation history.
+
+* M9 – Testing, Security & Reliability
+
+    Pending
+
+    * Unit tests.
+
+    * API integration tests.
+
+    * Agent workflow tests.
+
+    * GitHub integration tests.
+
+    * Approval enforcement tests.
+
+    * SSRF security tests.
+
+    * Error handling.
+
+    * End-to-end testing.
+
+* M10 – Deployment & Hackathon Submission
+
+    Pending
+
+    * Deploy backend.
+
+    * Deploy frontend.
+
+    * Configure production environment.
+
+    * Verify deployed workflow.
+
+    * Complete README.
+
+    * Create architecture diagram.
+
+    * Record demonstration video.
+
+    * Document manual vs agent workflow.
+
+    * Document time saved.
+
+    * Final hackathon submission.
+
+### 5\. Final agent workflow
+
+Developer describes API incident
+
+AI creates investigation plan
+
+HTTP + OpenAPI tools execute
+
+Evidence analysis and root-cause hypotheses
+
+Structured bug report generated
+
+Human approval
+
+GitHub issue created
+
+### 6\. Hackathon compliance checklist
+
+* Real user problem solved.
+
+* Agent accepts plain-language tasks.
+
+* Agent creates and follows an execution plan.
+
+* At least two real tools/APIs integrated.
+
+* Agent performs actual investigation.
+
+.
+
+### 8\. Our development rules
+
+* Use Antigravity for important implementation tasks because its quota is limited.
+
+* Use other AI coding tools for routine work.
+
+* Before changing code, inspect the existing repository.
+
+* Never recreate existing working files unnecessarily.
+
+* Follow the established architecture.
+
+* Run actual commands and tests.
+
+* Fix errors before moving to the next milestone.
+
+* Never mark a milestone complete without verification.
+
+* Keep documentation updated.
+
+* Prioritize a working end-to-end demonstration over unnecessary features.
+
+Final goal: Deliver a secure, production-style AI agent that takes an API incident from a developer's description to an evidence-backed, human-approved GitHub issue.
