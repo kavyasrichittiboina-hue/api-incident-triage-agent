@@ -184,3 +184,75 @@ def test_request_url_is_target_plus_path(repo: InvestigationRepository) -> None:
     _run(executor, _plan("/api/items"))
     assert probe.requests[0].url == f"{TARGET}/api/items"
     assert probe.requests[0].requested_by_llm is True
+
+
+def test_probe_sends_query_params_and_defaults_from_openapi_contract(
+    repo: InvestigationRepository,
+) -> None:
+    pet_spec: dict[str, Any] = {
+        "openapi": "3.0.3",
+        "info": {"title": "Petstore", "version": "1.0"},
+        "servers": [{"url": "/api/v3"}],
+        "paths": {
+            "/pet/findByStatus": {
+                "get": {
+                    "parameters": [
+                        {
+                            "name": "status",
+                            "in": "query",
+                            "required": True,
+                            "schema": {
+                                "type": "string",
+                                "default": "available",
+                                "enum": ["available", "pending", "sold"],
+                            },
+                        }
+                    ],
+                    "responses": {"200": {"description": "ok"}},
+                }
+            }
+        },
+    }
+
+    class PetInspector:
+        async def inspect(
+            self,
+            *,
+            spec_url: str,
+            method: str,
+            endpoint_url: str,
+            target_base_url: str | None = None,
+        ) -> OpenApiInspection:
+            return inspect_spec(
+                pet_spec,
+                spec_url=spec_url,
+                method=method,
+                request_path=urlsplit(endpoint_url).path or "/",
+                target_base_url=target_base_url,
+            )
+
+    inv = repo.create_investigation(
+        access_token_hash="x" * 64,
+        user_prompt="Check GET /pet/findByStatus",
+        target_url=f"{TARGET}/api/v3",
+        openapi_spec_url=f"{TARGET}/api/v3/openapi.json",
+    )
+    expected_url = f"{TARGET}/api/v3/pet/findByStatus?status=available"
+    probe = FakeProbe({expected_url: FakeProbeResult(OUTCOME_RESPONSE, 200, "[]")})
+    executor = InvestigationExecutor(
+        repo=repo,
+        investigation_id=inv.id,
+        probe=probe,  # type: ignore[arg-type]
+        inspector=PetInspector(),  # type: ignore[arg-type]
+    )
+    plan = InvestigationPlan(
+        steps=[
+            PlanStep(tool="inspect_spec", method="GET", path="/pet/findByStatus"),
+            PlanStep(tool="probe", method="GET", path="/pet/findByStatus"),
+        ]
+    )
+    summary = _run(executor, plan)
+    assert summary.steps_failed == 0
+    assert probe.requests[0].url == expected_url
+    steps = repo.list_steps(inv.id)
+    assert any("?status=available" in s.progress_message for s in steps)

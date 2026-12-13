@@ -7,11 +7,13 @@ continues. Contract comparison is deterministic code, never LLM output.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.agent.planner import InvestigationPlan, PlanStep
 from app.models.enums import InvestigationStatus, StepStatus
@@ -50,11 +52,56 @@ class _ProbeOutcome:
     result: Any
 
 
-def build_url(target_base_url: str, path: str) -> str:
-    """Join the user's target with a relative path; reject anything that could change host."""
+def build_url(
+    target_base_url: str,
+    path: str,
+    query_params: Mapping[str, Any] | None = None,
+) -> str:
+    """Join the user's target with a relative path and optional query params."""
     if not path.startswith("/") or path.startswith("//") or "://" in path or "\\" in path:
         raise ValueError("Step path must be a relative path.")
-    return target_base_url.rstrip("/") + path
+    parsed = urlsplit(path)
+    clean_path = parsed.path or "/"
+    pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    if query_params:
+        seen = {k for k, _ in pairs}
+        for key, value in query_params.items():
+            key_s = str(key).strip()
+            if key_s and key_s not in seen and value is not None:
+                pairs.append((key_s, str(value)))
+                seen.add(key_s)
+    query = urlencode(pairs, doseq=True)
+    base = target_base_url.rstrip("/") + clean_path
+    return f"{base}?{query}" if query else base
+
+
+def _default_query_params_from_contract(contract: dict[str, Any] | None) -> dict[str, str]:
+    """Extract default/enum values for required query parameters from an OpenAPI contract."""
+    if not isinstance(contract, dict):
+        return {}
+    params = contract.get("parameters")
+    if not isinstance(params, list):
+        return {}
+    defaults: dict[str, str] = {}
+    for param in params:
+        if not isinstance(param, dict):
+            continue
+        if param.get("in") != "query" or not param.get("required"):
+            continue
+        name = param.get("name")
+        schema = param.get("schema")
+        if not isinstance(name, str) or not name or not isinstance(schema, dict):
+            continue
+        candidate = schema.get("default")
+        if candidate is None:
+            enum = schema.get("enum")
+            if isinstance(enum, list) and enum:
+                candidate = enum[0]
+        if isinstance(candidate, bool):
+            defaults[name] = "true" if candidate else "false"
+        elif isinstance(candidate, (str, int, float)):
+            defaults[name] = str(candidate)
+    return defaults
 
 
 class InvestigationExecutor:
@@ -128,13 +175,19 @@ class InvestigationExecutor:
     async def _inspection(
         self, method: str, path: str, target: str, spec_url: str
     ) -> OpenApiInspection:
-        key = (method, path)
+        clean_path = urlsplit(path).path or "/"
+        key = (method, clean_path)
         cached = self._inspections.get(key)
         if cached is not None:
             return cached
-        inspection = await self._inspector.inspect(
-            spec_url=spec_url, method=method, endpoint_url=build_url(target, path)
-        )
+        kwargs: dict[str, Any] = {
+            "spec_url": spec_url,
+            "method": method,
+            "endpoint_url": build_url(target, clean_path),
+        }
+        if "target_base_url" in inspect.signature(self._inspector.inspect).parameters:
+            kwargs["target_base_url"] = target
+        inspection = await self._inspector.inspect(**kwargs)
         self._recorder.record_inspection(inspection)
         self._inspections[key] = inspection
         return inspection
@@ -158,7 +211,14 @@ class InvestigationExecutor:
                     StepStatus.SKIPPED,
                     f"{step.method} {step.path} skipped: no sample request body was provided.",
                 )
-            url = build_url(target, step.path)
+            query_params: dict[str, Any] = dict(step.query_params or {})
+            clean_path = urlsplit(step.path).path or "/"
+            if not urlsplit(step.path).query and not query_params:
+                cached = self._inspections.get((step.method, clean_path))
+                if cached is not None:
+                    query_params.update(_default_query_params_from_contract(cached.contract))
+            url = build_url(target, step.path, query_params)
+            display_path = urlunsplit(("", "", clean_path, urlsplit(url).query, ""))
             self._summary.probes_run += 1
             result = await self._probe.run(
                 ProbeRequest(
@@ -171,15 +231,15 @@ class InvestigationExecutor:
                 )
             )
             self._recorder.record_probe(result)
-            self._outcomes.append(_ProbeOutcome(step.method, step.path, url, result))
+            self._outcomes.append(_ProbeOutcome(step.method, display_path, url, result))
             if result.outcome == OUTCOME_RESPONSE:
                 return (
                     StepStatus.COMPLETED,
-                    f"{step.method} {step.path} returned HTTP {result.status_code}.",
+                    f"{step.method} {display_path} returned HTTP {result.status_code}.",
                 )
             return (
                 StepStatus.FAILED,
-                f"{step.method} {step.path}: {result.outcome}. {result.error or ''}",
+                f"{step.method} {display_path}: {result.outcome}. {result.error or ''}",
             )
 
         return action

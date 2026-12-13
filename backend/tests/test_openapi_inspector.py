@@ -373,3 +373,49 @@ def test_openapi_repeated_timeout_returns_spec_unavailable() -> None:
     result = _inspect(tool)
     assert result.outcome == "spec_unavailable"
     assert "timeout" in (result.error or "")
+
+
+def test_prefixed_server_and_target_base_url_matches_documented_path() -> None:
+    pet_spec: dict[str, Any] = {
+        "openapi": "3.0.3",
+        "info": {"title": "Petstore", "version": "1.0.0"},
+        "servers": [{"url": "/api/v3"}],
+        "paths": {
+            "/pet/findByStatus": {
+                "get": {"responses": {"200": _json_response({"type": "array"})}}
+            }
+        },
+    }
+    res = inspect_spec(
+        pet_spec,
+        spec_url="https://petstore3.swagger.io/api/v3/openapi.json",
+        method="GET",
+        request_path="/api/v3/pet/findByStatus",
+        target_base_url="https://petstore3.swagger.io/api/v3",
+    )
+    assert res.outcome == "ok"
+    assert res.contract is not None
+    assert res.contract["path_template"] == "/pet/findByStatus"
+
+    # Also matches when servers is omitted and only target_base_url / spec_url carry /api/v3.
+    no_servers = {k: v for k, v in pet_spec.items() if k != "servers"}
+    res2 = inspect_spec(
+        no_servers,
+        spec_url="https://petstore3.swagger.io/openapi.json",
+        method="GET",
+        request_path="/api/v3/pet/findByStatus",
+        target_base_url="https://petstore3.swagger.io/api/v3",
+    )
+    assert res2.outcome == "ok"
+    assert res2.contract is not None
+    assert res2.contract["path_template"] == "/pet/findByStatus"
+
+    # Unknown path under the prefix still reports endpoint_not_found.
+    missing = inspect_spec(
+        pet_spec,
+        spec_url="https://petstore3.swagger.io/api/v3/openapi.json",
+        method="GET",
+        request_path="/api/v3/pet/nonexistent",
+        target_base_url="https://petstore3.swagger.io/api/v3",
+    )
+    assert missing.outcome == "endpoint_not_found"

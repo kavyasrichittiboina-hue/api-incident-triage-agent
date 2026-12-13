@@ -116,3 +116,20 @@ def test_issue_markdown_separates_verified_from_hypotheses() -> None:
     assert "Verified findings (observed by tools)" in markdown
     assert "AI hypotheses (unverified)" in markdown
     assert "FAKE" not in markdown
+
+
+def test_fallback_reproduction_steps_preserve_query_parameters() -> None:
+    probe = {
+        "outcome": "response",
+        "method": "GET",
+        "final_url": "https://petstore3.swagger.io/api/v3/pet/findByStatus?status=available",
+        "status_code": 500,
+    }
+    report = asyncio.run(
+        build_report(
+            _client(lambda request: httpx.Response(503)),
+            user_prompt="Check GET /pet/findByStatus",
+            items=[EvidenceItem("p1", "HTTP_PROBE", "http_probe", probe)],
+        )
+    )
+    assert any("?status=available" in step for step in report.reproduction_steps)

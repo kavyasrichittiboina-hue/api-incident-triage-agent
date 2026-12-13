@@ -101,15 +101,96 @@ class _Resolver:
         return current
 
 
+def _normalize_path(path: str) -> str:
+    clean = "/" + path.strip().lstrip("/")
+    if len(clean) > 1:
+        clean = clean.rstrip("/")
+    return clean or "/"
+
+
+def _spec_prefixes(
+    spec: dict[str, Any], *, spec_url: str, target_base_url: str | None = None
+) -> list[str]:
+    """Collect normalized base path prefixes from target URL, OpenAPI servers, and spec URL."""
+    prefixes: list[str] = []
+
+    def add_prefix(raw_url: Any) -> None:
+        if not isinstance(raw_url, str) or not raw_url.strip():
+            return
+        raw = raw_url.strip()
+        if "{" in raw or "}" in raw:
+            return
+        parsed_path = urlsplit(raw).path.strip()
+        if not parsed_path or parsed_path == "/":
+            return
+        norm = _normalize_path(parsed_path)
+        if norm != "/" and norm not in prefixes:
+            prefixes.append(norm)
+
+    if target_base_url:
+        add_prefix(target_base_url)
+
+    servers = spec.get("servers")
+    if isinstance(servers, list):
+        for server in servers:
+            if isinstance(server, dict):
+                add_prefix(server.get("url"))
+
+    add_prefix(spec.get("basePath"))  # Swagger 2.0
+
+    spec_path = _normalize_path(urlsplit(spec_url).path or "/")
+    if "/" in spec_path[1:]:
+        parent = spec_path.rsplit("/", 1)[0]
+        if parent and parent != "/":
+            add_prefix(parent)
+
+    return sorted(prefixes, key=len, reverse=True)
+
+
+def _candidate_paths(
+    request_path: str,
+    *,
+    prefixes: list[str],
+) -> list[str]:
+    norm = _normalize_path(request_path)
+    candidates: list[str] = [norm]
+    for prefix in prefixes:
+        if norm == prefix:
+            stripped = "/"
+        elif norm.startswith(prefix + "/"):
+            stripped = norm[len(prefix) :] or "/"
+        else:
+            continue
+        if stripped not in candidates:
+            candidates.append(stripped)
+    for prefix in prefixes:
+        prefixed = f"{prefix}{'' if norm == '/' else norm}"
+        if prefixed not in candidates:
+            candidates.append(prefixed)
+    return candidates
+
+
 def _match_path(paths: dict[str, Any], request_path: str) -> str | None:
     """Prefer an exact path; otherwise the template with the fewest parameters."""
+    norm_request = _normalize_path(request_path)
     if request_path in paths:
         return request_path
-    request_parts = request_path.strip("/").split("/")
+    normalized_keys: dict[str, str] = {}
+    for raw_key in paths:
+        norm_key = _normalize_path(str(raw_key))
+        normalized_keys.setdefault(norm_key, str(raw_key))
+    if norm_request in normalized_keys:
+        return normalized_keys[norm_request]
+    if norm_request == "/":
+        return None
+    request_parts = norm_request.strip("/").split("/")
     best: str | None = None
     best_params = 0
     for template in paths:
-        parts = str(template).strip("/").split("/")
+        norm_template = _normalize_path(str(template))
+        if norm_template == "/":
+            continue
+        parts = norm_template.strip("/").split("/")
         if len(parts) != len(request_parts):
             continue
         params = 0
@@ -157,7 +238,12 @@ def _collect_parameters(
 
 
 def inspect_spec(
-    spec: dict[str, Any], *, spec_url: str, method: str, request_path: str
+    spec: dict[str, Any],
+    *,
+    spec_url: str,
+    method: str,
+    request_path: str,
+    target_base_url: str | None = None,
 ) -> OpenApiInspection:
     """Extract the contract for `method request_path` from an already-parsed spec."""
     raw_info = spec.get("info")
@@ -175,7 +261,12 @@ def inspect_spec(
         return inspection
 
     inspection.available_paths = sorted(str(p) for p in paths)[:_MAX_LISTED_PATHS]
-    template = _match_path(paths, request_path)
+    prefixes = _spec_prefixes(spec, spec_url=spec_url, target_base_url=target_base_url)
+    template: str | None = None
+    for candidate in _candidate_paths(request_path, prefixes=prefixes):
+        template = _match_path(paths, candidate)
+        if template is not None:
+            break
     if template is None:
         inspection.error = redact_text(f"No documented path matches {request_path!r}.")
         return inspection
@@ -245,7 +336,14 @@ class OpenApiInspectionTool:
         self._timeout_retries = max(0, timeout_retries)
         self._retry_backoff_seconds = max(0.0, retry_backoff_seconds)
 
-    async def inspect(self, *, spec_url: str, method: str, endpoint_url: str) -> OpenApiInspection:
+    async def inspect(
+        self,
+        *,
+        spec_url: str,
+        method: str,
+        endpoint_url: str,
+        target_base_url: str | None = None,
+    ) -> OpenApiInspection:
         safe_url = redact_url(spec_url)
         # redact_body=False keeps schema property names such as "token" intact. The raw spec
         # is never persisted; only the extracted, redacted contract is returned.
@@ -300,7 +398,13 @@ class OpenApiInspectionTool:
                 spec_url=safe_url,
                 error="Endpoint URL is malformed.",
             )
-        return inspect_spec(spec, spec_url=spec_url, method=method, request_path=request_path)
+        return inspect_spec(
+            spec,
+            spec_url=spec_url,
+            method=method,
+            request_path=request_path,
+            target_base_url=target_base_url,
+        )
 
 
 def _finding(kind: str, detail: str, path: str) -> dict[str, str]:

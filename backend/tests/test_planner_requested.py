@@ -114,3 +114,36 @@ def test_mutating_probe_without_a_named_endpoint_is_dropped() -> None:
     plan = _plan(client, "Checkout is broken")
     assert plan.steps == []
     assert plan.blocked_reason is not None
+
+
+def test_query_parameters_are_preserved_from_prompt_and_step_dict() -> None:
+    assert parse_requested_step("Check GET /pet/findByStatus?status=available.") == (
+        "GET",
+        "/pet/findByStatus?status=available",
+    )
+    client = FakeClient(
+        {
+            "steps": [
+                {
+                    "tool": "inspect_spec",
+                    "method": "GET",
+                    "path": "/pet/findByStatus",
+                    "purpose": "contract",
+                },
+                {
+                    "tool": "probe",
+                    "method": "GET",
+                    "path": "/pet/findByStatus",
+                    "query_params": {"status": "available"},
+                    "purpose": "probe with status",
+                },
+            ]
+        }
+    )
+    plan = _plan(
+        client,
+        "Check GET /pet/findByStatus",
+        methods=frozenset({"GET", "HEAD"}),
+    )
+    assert _probes(plan) == [("GET", "/pet/findByStatus?status=available")]
+    assert [s.path for s in plan.steps if s.tool == "inspect_spec"] == ["/pet/findByStatus"]
