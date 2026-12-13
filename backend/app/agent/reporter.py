@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from app.agent.gemini_client import GeminiClient, GeminiError
+
+logger = logging.getLogger(__name__)
 
 REPORT_SYSTEM = """You write bug-report narratives for API incidents from tool evidence.
 Return ONLY a JSON object with keys: "summary" (string), "reproduction_steps" (list of strings),
@@ -246,7 +249,8 @@ async def build_report(
         narrative = _parse_narrative(
             await client.generate_json(system=REPORT_SYSTEM, prompt=prompt)
         )
-    except GeminiError:
+    except GeminiError as exc:
+        logger.warning("Gemini reporting failed; using fallback: %s", exc)
         narrative = None
     if narrative is None:
         narrative = _fallback_narrative(findings)

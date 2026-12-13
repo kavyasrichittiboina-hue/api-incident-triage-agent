@@ -7,13 +7,14 @@ trigger network requests. JSON specs only (no YAML parser, to avoid a new depend
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
 from app.security.redaction import redact_text, redact_url
-from app.tools.http_probe import OUTCOME_RESPONSE, HttpProbeTool, ProbeRequest
+from app.tools.http_probe import OUTCOME_RESPONSE, OUTCOME_TIMEOUT, HttpProbeTool, ProbeRequest
 
 OUTCOME_OK = "ok"
 OUTCOME_SPEC_UNAVAILABLE = "spec_unavailable"
@@ -231,23 +232,37 @@ def inspect_spec(
 class OpenApiInspectionTool:
     """Fetches an OpenAPI spec through the safe probe tool and extracts an endpoint contract."""
 
-    def __init__(self, *, probe: HttpProbeTool, max_spec_bytes: int = 2097152) -> None:
+    def __init__(
+        self,
+        *,
+        probe: HttpProbeTool,
+        max_spec_bytes: int = 2097152,
+        timeout_retries: int = 1,
+        retry_backoff_seconds: float = 1.0,
+    ) -> None:
         self._probe = probe
         self._max_spec_bytes = max_spec_bytes
+        self._timeout_retries = max(0, timeout_retries)
+        self._retry_backoff_seconds = max(0.0, retry_backoff_seconds)
 
     async def inspect(self, *, spec_url: str, method: str, endpoint_url: str) -> OpenApiInspection:
         safe_url = redact_url(spec_url)
         # redact_body=False keeps schema property names such as "token" intact. The raw spec
         # is never persisted; only the extracted, redacted contract is returned.
-        probe = await self._probe.run(
-            ProbeRequest(
-                method="GET",
-                url=spec_url,
-                headers={"Accept": "application/json"},
-                requested_by_llm=False,
-                redact_body=False,
-            )
+        request = ProbeRequest(
+            method="GET",
+            url=spec_url,
+            headers={"Accept": "application/json"},
+            requested_by_llm=False,
+            redact_body=False,
         )
+        probe = await self._probe.run(request)
+        for attempt in range(self._timeout_retries):
+            if probe.outcome != OUTCOME_TIMEOUT:
+                break
+            if self._retry_backoff_seconds > 0:
+                await asyncio.sleep(self._retry_backoff_seconds * (attempt + 1))
+            probe = await self._probe.run(request)
         if probe.outcome != OUTCOME_RESPONSE:
             return OpenApiInspection(
                 outcome=OUTCOME_SPEC_UNAVAILABLE,

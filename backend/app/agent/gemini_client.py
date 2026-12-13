@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 import httpx
 
+logger = logging.getLogger(__name__)
+
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+_MAX_BACKOFF_SECONDS = 8.0
 
 
 class GeminiError(Exception):
@@ -25,11 +29,18 @@ def _extract_json(text: str) -> dict[str, Any]:
     if cleaned.startswith("```"):
         cleaned = cleaned.strip("`").strip()
         if cleaned.lower().startswith("json"):
-            cleaned = cleaned[4:]
+            cleaned = cleaned[4:].strip()
     try:
         data = json.loads(cleaned)
     except (ValueError, RecursionError) as exc:
-        raise GeminiError("Model did not return valid JSON.") from exc
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                data = json.loads(cleaned[start : end + 1])
+            except (ValueError, RecursionError) as inner_exc:
+                raise GeminiError("Model did not return valid JSON.") from inner_exc
+        else:
+            raise GeminiError("Model did not return valid JSON.") from exc
     if not isinstance(data, dict):
         raise GeminiError("Model JSON output was not an object.")
     return data
@@ -43,7 +54,7 @@ class GeminiClient:
         model: str,
         transport: httpx.AsyncBaseTransport | None = None,
         timeout_seconds: float = 30.0,
-        max_retries: int = 2,
+        max_retries: int = 4,
         backoff_seconds: float = 1.0,
     ) -> None:
         self._api_key = api_key
@@ -77,14 +88,37 @@ class GeminiClient:
                 if response.status_code not in _RETRY_STATUSES:
                     break
             if attempt < self._max_retries:
-                await asyncio.sleep(self._backoff * (2**attempt))
+                delay = min(_MAX_BACKOFF_SECONDS, self._backoff * (2**attempt))
+                await asyncio.sleep(delay)
+        logger.warning("Gemini request failed (%s) for model=%s", last_error, self._model)
         raise GeminiError(f"Gemini request failed: {last_error}")
 
     @staticmethod
     def _parse(response: httpx.Response) -> dict[str, Any]:
         try:
             payload = response.json()
-            text = payload["candidates"][0]["content"]["parts"][0]["text"]
+            parts = payload["candidates"][0]["content"]["parts"]
+            if not isinstance(parts, list) or not parts:
+                raise ValueError("empty parts")
+            # Skip thinking parts emitted by reasoning-capable Gemini models when present.
+            chosen = next(
+                (
+                    p
+                    for p in parts
+                    if isinstance(p, dict)
+                    and not p.get("thought")
+                    and isinstance(p.get("text"), str)
+                ),
+                None,
+            )
+            if chosen is None:
+                chosen = next(
+                    (p for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)),
+                    None,
+                )
+            if chosen is None:
+                raise ValueError("no text part")
+            text = chosen["text"]
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise GeminiError("Gemini response had an unexpected shape.") from exc
         if not isinstance(text, str):

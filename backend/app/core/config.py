@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     HTTP_PROBE_MAX_REQUEST_BYTES: int = Field(default=65536, ge=1024, le=1048576)
     HTTP_PROBE_MAX_RESPONSE_BYTES: int = Field(default=1048576, ge=1024, le=10485760)
     HTTP_PROBE_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    OPENAPI_FETCH_TIMEOUT_SECONDS: float = Field(default=25.0, gt=0.0, le=60.0)
     OPENAPI_MAX_SPEC_BYTES: int = Field(default=2097152, ge=1024, le=10485760)
     INVESTIGATION_MAX_PROBES: int = Field(default=20, ge=1, le=100)
 

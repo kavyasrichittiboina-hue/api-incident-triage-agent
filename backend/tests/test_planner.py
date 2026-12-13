@@ -110,3 +110,24 @@ def test_non_retryable_error_raises_from_client() -> None:
     client = _client(lambda request: httpx.Response(400))
     with pytest.raises(GeminiError):
         asyncio.run(client.generate_json(system="s", prompt="p"))
+
+
+def test_thinking_part_is_skipped_in_gemini_response() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {"thought": True, "text": "Let me think..."},
+                            {"text": json.dumps({"steps": [{"tool": "probe", "path": "/ok"}]})},
+                        ]
+                    }
+                }
+            ]
+        }
+        return httpx.Response(200, json=body)
+
+    plan = _plan(_client(handler))
+    assert plan.used_fallback is False
+    assert [(s.tool, s.method, s.path) for s in plan.steps] == [("probe", "GET", "/ok")]

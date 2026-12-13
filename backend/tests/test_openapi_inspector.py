@@ -334,3 +334,42 @@ def test_private_spec_host_is_blocked_without_network() -> None:
     result = _inspect(_tool(never), spec_url="https://private.example.com/openapi.json")
     assert result.outcome == "spec_unavailable"
     assert "blocked" in (result.error or "")
+
+
+def test_openapi_timeout_retries_once_then_succeeds() -> None:
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.ReadTimeout("cold start")
+        return httpx.Response(200, json=SPEC)
+
+    validator = DestinationValidator(resolver=lambda host, port: [HOSTS[host]])
+    probe = HttpProbeTool(
+        validator=validator,
+        method_policy=SafeHttpMethodPolicy(),
+        transport=httpx.MockTransport(handler),
+        retry_backoff_seconds=0.0,
+    )
+    tool = OpenApiInspectionTool(probe=probe, timeout_retries=1, retry_backoff_seconds=0.0)
+    result = _inspect(tool)
+    assert calls["n"] == 2
+    assert result.outcome == "ok"
+
+
+def test_openapi_repeated_timeout_returns_spec_unavailable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("still down")
+
+    validator = DestinationValidator(resolver=lambda host, port: [HOSTS[host]])
+    probe = HttpProbeTool(
+        validator=validator,
+        method_policy=SafeHttpMethodPolicy(),
+        transport=httpx.MockTransport(handler),
+        retry_backoff_seconds=0.0,
+    )
+    tool = OpenApiInspectionTool(probe=probe, timeout_retries=1, retry_backoff_seconds=0.0)
+    result = _inspect(tool)
+    assert result.outcome == "spec_unavailable"
+    assert "timeout" in (result.error or "")
