@@ -29,10 +29,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved_settings
 
-    if resolved_settings.CORS_ALLOWED_ORIGINS:
+    if resolved_settings.CORS_ALLOWED_ORIGINS or resolved_settings.CORS_ALLOWED_ORIGIN_REGEX:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=resolved_settings.CORS_ALLOWED_ORIGINS,
+            allow_origin_regex=resolved_settings.CORS_ALLOWED_ORIGIN_REGEX,
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "X-Investigation-Token"],

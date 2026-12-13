@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     CORS_ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"]
     )
+    CORS_ALLOWED_ORIGIN_REGEX: str | None = (
+        r"^https://api-incident-triage-frontend(?:-[A-Za-z0-9-]+)*\.vercel\.app$"
+    )
 
     # --- Database (PostgreSQL) ---
     DATABASE_URL: SecretStr

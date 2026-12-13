@@ -1,8 +1,13 @@
+import { USE_MOCK } from '@/api/config'
 import type { StoredInvestigation } from '@/types'
 
 const STORAGE_KEY = 'investigations'
 const NOTICE_KEY = 'investigations_notice_dismissed'
 const CHANGE_EVENT = 'investigations:changed'
+
+export function isMockToken(token: string): boolean {
+  return token.startsWith('mock_')
+}
 
 function isStoredInvestigation(value: unknown): value is StoredInvestigation {
   if (!value || typeof value !== 'object') return false
@@ -15,18 +20,22 @@ function isStoredInvestigation(value: unknown): value is StoredInvestigation {
   )
 }
 
-export function listStoredInvestigations(): StoredInvestigation[] {
+function readStoredInvestigations(): StoredInvestigation[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed
-      .filter(isStoredInvestigation)
-      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    return parsed.filter(isStoredInvestigation)
   } catch {
     return []
   }
+}
+
+export function listStoredInvestigations(): StoredInvestigation[] {
+  return readStoredInvestigations()
+    .filter((item) => USE_MOCK || !isMockToken(item.access_token))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
 }
 
 function writeAll(items: StoredInvestigation[]) {
@@ -35,12 +44,13 @@ function writeAll(items: StoredInvestigation[]) {
 }
 
 export function saveStoredInvestigation(item: StoredInvestigation) {
-  const others = listStoredInvestigations().filter((i) => i.id !== item.id)
+  if (!USE_MOCK && isMockToken(item.access_token)) return
+  const others = readStoredInvestigations().filter((i) => i.id !== item.id)
   writeAll([item, ...others])
 }
 
 export function removeStoredInvestigation(id: string) {
-  writeAll(listStoredInvestigations().filter((i) => i.id !== id))
+  writeAll(readStoredInvestigations().filter((i) => i.id !== id))
 }
 
 export function getAccessToken(id: string): string | null {
